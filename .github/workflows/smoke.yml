@@ -3,7 +3,7 @@ name: smoke
 on:
   workflow_dispatch:
   push:
-    paths: ["scripts/**", "action.yml", ".github/workflows/smoke.yml"]
+    paths: ["scripts/**", "tests/**", "action.yml", ".github/workflows/**"]
 
 permissions:
   contents: read
@@ -19,9 +19,11 @@ jobs:
         with: { node-version: "22" }
       - name: Syntax check
         run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Script tests
+        run: tests/run.sh
       - name: Install code-check
         env:
-          CODE_CHECK_REF: v0.1.4
+          CODE_CHECK_REF: v1.9.12
           CODE_CHECK_HOME: ${{ runner.temp }}/code-check
         run: scripts/install.sh
       - name: Doctor

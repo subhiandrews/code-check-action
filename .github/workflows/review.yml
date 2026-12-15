@@ -1,0 +1,57 @@
+name: review
+# Reusable: other repositories call this from a short workflow (examples/mention.yml). `github` here is the caller's
+# context, so the event, the repository and github.token are all the caller's.
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        description: Client ID of the GitHub App to post as. Empty posts as github-actions[bot].
+        type: string
+        default: ""
+      trigger-phrase:
+        type: string
+        default: "@code-check"
+      security:
+        description: Always run the security reviewer too.
+        type: boolean
+        default: false
+      code-check-ref:
+        type: string
+        default: v1.9.12
+    secrets:
+      app-private-key:
+        required: false
+      anthropic-api-key:
+        required: false
+      claude-code-oauth-token:
+        required: false
+
+permissions: {}
+
+jobs:
+  review:
+    # Cheap filter, so ordinary comments start no runner. scripts/guard.sh makes the real decision.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      contains(github.event.comment.body, inputs.trigger-phrase))
+    # A push cancels the review of the previous commit. A comment never cancels anything, or anyone who can comment
+    # could stop a running review.
+    concurrency:
+      group: code-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.comment.id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: subhiandrews/code-check-action@v1
+        with:
+          app-client-id: ${{ inputs.app-client-id }}
+          app-private-key: ${{ secrets.app-private-key }}
+          anthropic-api-key: ${{ secrets.anthropic-api-key }}
+          claude-code-oauth-token: ${{ secrets.claude-code-oauth-token }}
+          trigger-phrase: ${{ inputs.trigger-phrase }}
+          security: ${{ inputs.security }}
+          code-check-ref: ${{ inputs.code-check-ref }}
