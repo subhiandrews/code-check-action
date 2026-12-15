@@ -18,7 +18,7 @@ jobs:
         with: { python-version: "3.14" }
       - name: Install code-check
         env:
-          CODE_CHECK_REF: v0.1.4 # keep in step with the action's code-check-ref
+          CODE_CHECK_REF: v1.9.12 # keep in step with the action's code-check-ref
         run: pip install "git+https://github.com/subhiandrews/codecheck.git@${CODE_CHECK_REF}"
       - name: Collect and export
         env:

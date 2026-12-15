@@ -1,5 +1,5 @@
 name: code-check review
-description: Review a pull request with the code-check reviewer panel and post one inline review.
+description: Review a pull request, when it changes or when someone comments @code-check, and post one inline review.
 author: subhiandrews
 branding:
   icon: check-circle
@@ -24,14 +24,32 @@ inputs:
       `pull-requests: write` and `contents: read` in the workflow permissions. Pass a personal access token instead
       (Pull requests read/write, Contents read, Metadata read) to post as that account; it must not be the PR author.
     default: ${{ github.token }}
+  app-client-id:
+    description: >-
+      Client ID of your GitHub App. With app-private-key, reviews are posted as that App, using a token limited to this
+      repository, and github-token is not used.
+    default: ""
+  app-private-key:
+    description: Private key (PEM) of the GitHub App. Pass it from a secret.
+    default: ""
   reviewer-login:
     description: >-
-      Login code-check acts as, for tokens that cannot call `gh api user`. Empty: github-actions[bot] when
-      github-token is the default GITHUB_TOKEN, otherwise the token's own account.
+      Login code-check acts as, for tokens that cannot call `gh api user`. Empty: the App's bot login with
+      app-private-key, github-actions[bot] when github-token is the default GITHUB_TOKEN, otherwise the token's own account.
     default: ""
+  trigger-phrase:
+    description: >-
+      On issue_comment events, a comment line starting with this phrase asks for a review (any letter case). It may be
+      followed by: review, full, security, performance.
+    default: "@code-check"
   code-check-ref:
     description: Tag or commit of subhiandrews/codecheck to install. Pin a release.
-    default: v0.1.5
+    default: v1.9.12
+  check-only:
+    description: >-
+      "true" only decides whether the event asks for a review (see the skipped and pr outputs) and stops there. The
+      reusable workflow uses it to queue a review only after the request was accepted.
+    default: "false"
   security:
     description: Also run the opt-in security reviewer ("true" or "false").
     default: "false"
@@ -55,8 +73,11 @@ inputs:
 
 outputs:
   skipped:
-    description: "true when the review was skipped (draft, fork, no key, not a pull_request event)"
+    description: "true when the review was skipped (draft, fork, no key, no permission, not a review request)"
     value: ${{ steps.guard.outputs.skip }}
+  pr:
+    description: Number of the pull request to review; empty when skipped
+    value: ${{ steps.guard.outputs.pr }}
   ok:
     description: "true when the headless review succeeded"
     value: ${{ steps.review.outputs.ok }}
@@ -64,27 +85,39 @@ outputs:
 runs:
   using: composite
   steps:
+    # First, because the guard already needs a token. Without secrets (a fork PR) the key is empty and this is skipped.
+    - id: app
+      if: inputs.app-private-key != ''
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-contents: read
+        permission-pull-requests: write
+
     - id: guard
       shell: bash
       env:
         EVENT_PATH: ${{ github.event_path }}
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
-        HAVE_KEY: ${{ (inputs.anthropic-api-key != '' || inputs.claude-code-oauth-token != '') && inputs.github-token != '' }}
+        HAVE_KEY: ${{ (inputs.anthropic-api-key != '' || inputs.claude-code-oauth-token != '') && (steps.app.outputs.token || inputs.github-token) != '' }}
+        GH_TOKEN: ${{ steps.app.outputs.token || inputs.github-token }}
+        TRIGGER_PHRASE: ${{ inputs.trigger-phrase }}
       run: ${{ github.action_path }}/scripts/guard.sh
 
-    - if: steps.guard.outputs.skip != 'true'
+    - if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       uses: actions/setup-python@v5
       with:
         python-version: "3.14"
 
-    - if: steps.guard.outputs.skip != 'true'
+    - if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       uses: actions/setup-node@v4
       with:
         node-version: "22"
 
     - id: install
-      if: steps.guard.outputs.skip != 'true'
+      if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       env:
         CODE_CHECK_REF: ${{ inputs.code-check-ref }}
@@ -92,16 +125,20 @@ runs:
       run: ${{ github.action_path }}/scripts/install.sh
 
     - id: review
-      if: steps.guard.outputs.skip != 'true'
+      if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
-        GH_TOKEN: ${{ inputs.github-token }}
-        CODE_CHECK_REVIEW__LOGIN: ${{ inputs.reviewer-login != '' && inputs.reviewer-login || (inputs.github-token == github.token && 'github-actions[bot]' || '') }}
+        GH_TOKEN: ${{ steps.app.outputs.token || inputs.github-token }}
+        CODE_CHECK_REVIEW__LOGIN: ${{ inputs.reviewer-login || (steps.app.outputs.app-slug && format('{0}[bot]', steps.app.outputs.app-slug)) || (inputs.github-token == github.token && 'github-actions[bot]' || '') }}
         REPO: ${{ github.repository }}
         PR: ${{ steps.guard.outputs.pr }}
-        SECURITY: ${{ inputs.security }}
+        SECURITY: ${{ inputs.security == 'true' || steps.guard.outputs.security == 'true' }}
+        PERFORMANCE: ${{ steps.guard.outputs.performance }}
+        FULL: ${{ steps.guard.outputs.full }}
+        FORCED: ${{ steps.guard.outputs.forced }}
+        COMMENT_ID: ${{ steps.guard.outputs.comment_id }}
         FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
         TELEMETRY: ${{ inputs.telemetry }}
         CODE_CHECK_HOME: ${{ runner.temp }}/code-check
@@ -110,7 +147,7 @@ runs:
       run: ${{ github.action_path }}/scripts/review.sh
 
     - id: telemetry
-      if: always() && inputs.telemetry == 'true' && steps.guard.outputs.skip != 'true'
+      if: always() && inputs.telemetry == 'true' && steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       continue-on-error: true
       env:

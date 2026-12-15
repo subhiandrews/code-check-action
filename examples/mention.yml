@@ -1,0 +1,22 @@
+# Review every pull request, and again whenever someone with write access comments "@code-check review".
+# Must be on the default branch: GitHub runs issue_comment workflows only from there.
+name: code-check
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  code-check:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: subhiandrews/code-check-action/.github/workflows/review.yml@v1 # or a commit SHA, which pins the action too
+    with:
+      app-client-id: ${{ vars.CODE_CHECK_APP_CLIENT_ID }} # drop this and app-private-key to post as github-actions[bot]
+    secrets:
+      app-private-key: ${{ secrets.CODE_CHECK_APP_PRIVATE_KEY }}
+      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}

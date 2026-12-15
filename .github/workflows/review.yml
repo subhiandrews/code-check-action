@@ -1,0 +1,82 @@
+name: review
+# Reusable: other repositories call this from a short workflow (examples/mention.yml). `github` here is the caller's
+# context, so the event, the repository and github.token are all the caller's.
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        description: Client ID of the GitHub App to post as. Empty posts as github-actions[bot].
+        type: string
+        default: ""
+      trigger-phrase:
+        type: string
+        default: "@code-check"
+      security:
+        description: Always run the security reviewer too.
+        type: boolean
+        default: false
+      code-check-ref:
+        type: string
+        default: v1.9.12
+    secrets:
+      app-private-key:
+        required: false
+      anthropic-api-key:
+        required: false
+      claude-code-oauth-token:
+        required: false
+
+permissions: {}
+
+# Both jobs run the action at one commit, so a caller who pins this workflow to a SHA pins the scripts too.
+# tests/pins.sh fails when that commit is behind action.yml or scripts/.
+jobs:
+  # Decides before anything is queued: GitHub keeps one waiting run per concurrency group, so a comment by someone
+  # without write access must not reach the group, where it would replace a maintainer's waiting request.
+  check:
+    # Cheap filter, so ordinary comments start no runner.
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      contains(github.event.comment.body, inputs.trigger-phrase))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # to react to the comment
+    outputs:
+      skipped: ${{ steps.check.outputs.skipped }}
+      pr: ${{ steps.check.outputs.pr }}
+    steps:
+      - id: check
+        uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
+        with:
+          check-only: "true"
+          app-client-id: ${{ inputs.app-client-id }}
+          app-private-key: ${{ secrets.app-private-key }}
+          anthropic-api-key: ${{ secrets.anthropic-api-key }}
+          claude-code-oauth-token: ${{ secrets.claude-code-oauth-token }}
+          trigger-phrase: ${{ inputs.trigger-phrase }}
+
+  review:
+    needs: check
+    if: needs.check.outputs.skipped == 'false'
+    # One review per PR at a time. A push cancels the review of the previous commit; a comment waits its turn.
+    concurrency:
+      group: code-check-review-${{ needs.check.outputs.pr }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
+        with:
+          app-client-id: ${{ inputs.app-client-id }}
+          app-private-key: ${{ secrets.app-private-key }}
+          anthropic-api-key: ${{ secrets.anthropic-api-key }}
+          claude-code-oauth-token: ${{ secrets.claude-code-oauth-token }}
+          trigger-phrase: ${{ inputs.trigger-phrase }}
+          security: ${{ inputs.security }}
+          code-check-ref: ${{ inputs.code-check-ref }}
