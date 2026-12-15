@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # tests/pins.sh compares with an earlier commit
       - uses: actions/setup-python@v5
         with: { python-version: "3.14" }
       - uses: actions/setup-node@v4
@@ -21,6 +22,8 @@ jobs:
         run: for f in scripts/*.sh; do bash -n "$f"; done
       - name: Script tests
         run: tests/run.sh
+      - name: Version pins
+        run: tests/pins.sh
       - name: Install code-check
         env:
           CODE_CHECK_REF: v1.9.12

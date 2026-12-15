@@ -28,17 +28,42 @@ on:
 
 permissions: {}
 
+# Both jobs run the action at one commit, so a caller who pins this workflow to a SHA pins the scripts too.
+# tests/pins.sh fails when that commit is behind action.yml or scripts/.
 jobs:
-  review:
-    # Cheap filter, so ordinary comments start no runner. scripts/guard.sh makes the real decision.
+  # Decides before anything is queued: GitHub keeps one waiting run per concurrency group, so a comment by someone
+  # without write access must not reach the group, where it would replace a maintainer's waiting request.
+  check:
+    # Cheap filter, so ordinary comments start no runner.
     if: >-
       github.event_name == 'pull_request' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
       contains(github.event.comment.body, inputs.trigger-phrase))
-    # A push cancels the review of the previous commit. A comment never cancels anything, or anyone who can comment
-    # could stop a running review.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # to react to the comment
+    outputs:
+      skipped: ${{ steps.check.outputs.skipped }}
+      pr: ${{ steps.check.outputs.pr }}
+    steps:
+      - id: check
+        uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
+        with:
+          check-only: "true"
+          app-client-id: ${{ inputs.app-client-id }}
+          app-private-key: ${{ secrets.app-private-key }}
+          anthropic-api-key: ${{ secrets.anthropic-api-key }}
+          claude-code-oauth-token: ${{ secrets.claude-code-oauth-token }}
+          trigger-phrase: ${{ inputs.trigger-phrase }}
+
+  review:
+    needs: check
+    if: needs.check.outputs.skipped == 'false'
+    # One review per PR at a time. A push cancels the review of the previous commit; a comment waits its turn.
     concurrency:
-      group: code-check-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.comment.id }}
+      group: code-check-review-${{ needs.check.outputs.pr }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -46,7 +71,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: subhiandrews/code-check-action@v1
+      - uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
         with:
           app-client-id: ${{ inputs.app-client-id }}
           app-private-key: ${{ secrets.app-private-key }}

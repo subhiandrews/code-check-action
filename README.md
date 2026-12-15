@@ -24,7 +24,10 @@ Then start a line of a PR comment with the trigger phrase:
 - Only people with write access can ask. Anyone else is ignored.
 - The comment gets 👀 when the review starts, and 😕 when the request is refused or the review fails; the workflow log says why.
 - A commit that was already reviewed is reviewed again. Drafts, closed PRs and forks are refused.
+- One review runs per PR at a time. A request waits for a running review; a push cancels it.
 - The phrase is plain text matched by the workflow, not a GitHub mention. Change it with `trigger-phrase`.
+
+To pin everything, use a commit SHA both on the `uses:` line and as the `code-check-ref` input. The workflow runs the action at a fixed commit. The `claude` CLI is always installed at its latest version.
 
 ### Posting as your own GitHub App
 
@@ -34,7 +37,7 @@ Without an App, reviews come from `github-actions[bot]`. To give the reviewer it
 2. Generate a private key, and install the App on the repositories to review.
 3. Save the client ID as the variable `CODE_CHECK_APP_CLIENT_ID` and the private key as the secret `CODE_CHECK_APP_PRIVATE_KEY`.
 
-For an organization, make these, and the model key, organization-level variables and secrets. Each repository then needs only the workflow file. Every run uses a short-lived token limited to its own repository. There is no server: the App is only an identity.
+For an organization, make these, and the model key, organization-level variables and secrets. Each repository then needs only the workflow file. Every run uses a short-lived token limited to its own repository.
 
 ### Posting as an account instead
 
@@ -68,13 +71,14 @@ A review failure is a warning, not a red check, unless you set `fail-on-error: "
 | `trigger-phrase` | `@code-check` | what a comment line must start with to ask for a review |
 | `reviewer-login` | | identity override; empty means the App's bot, or `github-actions[bot]` with the default token |
 | `code-check-ref` | `v1.9.12` | tag or commit of code-check to install |
+| `check-only` | `false` | only decide whether to review; used by the reusable workflow |
 | `security` | `false` | also run the security reviewer |
 | `timeout-seconds` | `1800` | bound on one review run |
 | `fail-on-error` | `false` | |
 | `telemetry` | `false` | see below |
 | `telemetry-repo`, `telemetry-token` | | required when `telemetry` is on |
 
-Outputs: `skipped`, `ok`.
+Outputs: `skipped`, `pr`, `ok`.
 
 ## Telemetry (to improve code-check)
 
@@ -97,6 +101,13 @@ Data you send is yours: nothing is sent to the action's author.
 ## Status
 
 The install path and the dry-run of the headless command pass on a clean runner (the `smoke` workflow). A full review has not yet been run end to end. Unverified: `claude -p` behaviour with `--add-dir` on a runner, and the flattening of `runs/` in `collect.yml` against what `shadow collect` expects. The comment trigger and GitHub App token are covered by script tests (`tests/run.sh`) but have not run on GitHub yet. Run it on a test PR first.
+
+## Releasing
+
+`tests/pins.sh` (run by `smoke`) checks both of these:
+
+- The code-check version is the same in `action.yml`, `review.yml`, `smoke.yml`, the telemetry template and this README.
+- `review.yml` pins a commit whose `action.yml` and `scripts/` match the current ones. After changing those, commit, then put that commit's SHA in `review.yml` in a second commit. Merge with a merge commit, not a squash, so the pinned commit stays in history.
 
 ## License
 
