@@ -58,6 +58,8 @@ check "acknowledged" "$CALLS" "comments/99/reactions -f content=eyes"
 runs "keywords" "@Code-Check Review security performance full"
 for k in security performance full; do check "keywords" "$GITHUB_OUTPUT" "$k=true"; done
 runs "later line, CRLF" $'thanks!\r\n  @code-check review\r\nmore text'
+runs "phrase in other case" "@CODE-CHECK"
+reset; export TRIGGER_PHRASE=@My-Bot; comment "@my-bot review"; guard; check "custom phrase" "$GITHUB_OUTPUT" skip=false
 skips "mid-sentence" "I think @code-check review is neat"
 skips "quoted" "> @code-check review"
 skips "longer name" "@code-checker review"
@@ -92,6 +94,7 @@ check "push" "$GITHUB_OUTPUT" skip=false
 check "push" "$GITHUB_OUTPUT" forced=false
 check "push calls no API" "$CALLS" '!gh'
 push open false x/r; check "fork push" "$GITHUB_OUTPUT" skip=true
+check "refused push has no comment to react to" "$CALLS" '!gh'
 push open true o/r; check "draft push" "$GITHUB_OUTPUT" skip=true
 reset; export EVENT_NAME=push; guard; check "other event" "$GITHUB_OUTPUT" skip=true
 

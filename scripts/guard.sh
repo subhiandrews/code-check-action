@@ -15,28 +15,25 @@ react() {
     echo "::notice::could not add a reaction to the comment"
 }
 
-# The comment got as far as a real request from someone allowed to make one, so show them it was refused.
+# For a request by someone allowed to make one: show them it was refused. A push has no comment to react to.
 refuse() {
-  react confused
+  [[ -z "$comment_id" ]] || react confused
   skip "$1"
 }
-
-lower() { tr '[:upper:]' '[:lower:]'; }
 
 # Print what follows the trigger phrase on the first line that starts with it; fail when no line does.
 # A quoted (`> @code-check`) or mid-sentence mention is not a request.
 request() {
   local phrase line rest
-  phrase=$(printf '%s' "$TRIGGER_PHRASE" | lower)
+  phrase=$(jq -rn --arg p "$TRIGGER_PHRASE" '$p | ascii_downcase')
   while IFS= read -r line || [[ -n "$line" ]]; do
-    line=$(printf '%s' "$line" | tr -d '\r' | lower)
     line="${line#"${line%%[![:space:]]*}"}"
     [[ "$line" == "$phrase"* ]] || continue
     rest="${line#"$phrase"}"
     [[ -z "$rest" || "$rest" == [[:space:]]* ]] || continue # @code-checker is someone else
     printf '%s\n' "$rest"
     return 0
-  done < <(jq -r '.comment.body // ""' "$EVENT_PATH")
+  done < <(jq -r '.comment.body // "" | ascii_downcase | gsub("\r"; "")' "$EVENT_PATH")
   return 1
 }
 
@@ -47,7 +44,6 @@ forced=false security=false performance=false full=false comment_id=""
 case "$EVENT_NAME" in
 pull_request)
   pr_json=$(jq -c '.pull_request' "$EVENT_PATH")
-  refuse() { skip "$1"; }
   ;;
 issue_comment)
   [[ "$(jq -r '.action' "$EVENT_PATH")" == "created" ]] || skip "only new comments can ask for a review"

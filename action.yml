@@ -45,6 +45,11 @@ inputs:
   code-check-ref:
     description: Tag or commit of subhiandrews/codecheck to install. Pin a release.
     default: v1.9.12
+  check-only:
+    description: >-
+      "true" only decides whether the event asks for a review (see the skipped and pr outputs) and stops there. The
+      reusable workflow uses it to queue a review only after the request was accepted.
+    default: "false"
   security:
     description: Also run the opt-in security reviewer ("true" or "false").
     default: "false"
@@ -70,6 +75,9 @@ outputs:
   skipped:
     description: "true when the review was skipped (draft, fork, no key, no permission, not a review request)"
     value: ${{ steps.guard.outputs.skip }}
+  pr:
+    description: Number of the pull request to review; empty when skipped
+    value: ${{ steps.guard.outputs.pr }}
   ok:
     description: "true when the headless review succeeded"
     value: ${{ steps.review.outputs.ok }}
@@ -98,18 +106,18 @@ runs:
         TRIGGER_PHRASE: ${{ inputs.trigger-phrase }}
       run: ${{ github.action_path }}/scripts/guard.sh
 
-    - if: steps.guard.outputs.skip != 'true'
+    - if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       uses: actions/setup-python@v5
       with:
         python-version: "3.14"
 
-    - if: steps.guard.outputs.skip != 'true'
+    - if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       uses: actions/setup-node@v4
       with:
         node-version: "22"
 
     - id: install
-      if: steps.guard.outputs.skip != 'true'
+      if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       env:
         CODE_CHECK_REF: ${{ inputs.code-check-ref }}
@@ -117,7 +125,7 @@ runs:
       run: ${{ github.action_path }}/scripts/install.sh
 
     - id: review
-      if: steps.guard.outputs.skip != 'true'
+      if: steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
@@ -139,7 +147,7 @@ runs:
       run: ${{ github.action_path }}/scripts/review.sh
 
     - id: telemetry
-      if: always() && inputs.telemetry == 'true' && steps.guard.outputs.skip != 'true'
+      if: always() && inputs.telemetry == 'true' && steps.guard.outputs.skip != 'true' && inputs.check-only != 'true'
       shell: bash
       continue-on-error: true
       env:
