@@ -26,7 +26,7 @@ jobs:
         run: tests/pins.sh
       - name: Install code-check
         env:
-          CODE_CHECK_REF: v1.9.12
+          CODE_CHECK_REF: v1.10.0
           CODE_CHECK_HOME: ${{ runner.temp }}/code-check
         run: scripts/install.sh
       - name: Doctor

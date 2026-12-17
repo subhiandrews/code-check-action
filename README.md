@@ -70,7 +70,7 @@ A review failure is a warning, not a red check, unless you set `fail-on-error: "
 | `app-client-id`, `app-private-key` | | post as your GitHub App; `github-token` is then unused |
 | `trigger-phrase` | `@code-check` | what a comment line must start with to ask for a review |
 | `reviewer-login` | | identity override; empty means the App's bot, or `github-actions[bot]` with the default token |
-| `code-check-ref` | `v1.9.12` | tag or commit of code-check to install |
+| `code-check-ref` | `v1.10.0` | tag or commit of code-check to install |
 | `check-only` | `false` | only decide whether to review; used by the reusable workflow |
 | `security` | `false` | also run the security reviewer |
 | `timeout-seconds` | `1800` | bound on one review run |

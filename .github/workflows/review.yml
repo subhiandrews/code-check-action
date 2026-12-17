@@ -17,7 +17,7 @@ on:
         default: false
       code-check-ref:
         type: string
-        default: v1.9.12
+        default: v1.10.0
     secrets:
       app-private-key:
         required: false

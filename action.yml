@@ -44,7 +44,7 @@ inputs:
     default: "@code-check"
   code-check-ref:
     description: Tag or commit of subhiandrews/codecheck to install. Pin a release.
-    default: v1.9.12
+    default: v1.10.0
   check-only:
     description: >-
       "true" only decides whether the event asks for a review (see the skipped and pr outputs) and stops there. The
