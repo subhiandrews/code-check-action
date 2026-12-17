@@ -84,7 +84,7 @@ Outputs: `skipped`, `pr`, `ok`.
 
 Off by default, and one input turns it on: `telemetry: "true"`. The review itself does not change (it is never made blind). The run records what code-check did (code-check's `telemetry` setting, so `code-check-ref` must be a release that has it) and a final step uploads it as the workflow artifact `code-check-telemetry-<run>-<attempt>`, kept for 30 days. There is no storage to set up.
 
-- **Public repository** (or unknown visibility): only `code-check shadow export-public`'s output is uploaded, because anyone signed in to GitHub can download a public repository's artifacts and the store holds findings that were never posted: ids, severities, categories, decisions, PR state, cost and counts of tool calls and failures. No finding text, diff, transcripts or raw outputs.
+- **Public repository** (or unknown visibility): only `code-check shadow export-public`'s output is uploaded, because anyone signed in to GitHub can download a public repository's artifacts and the store holds findings that were never posted: ids, severities, categories, decisions, cost and counts of tool calls and failures. No finding text, diff, transcripts or raw outputs.
 - **Private repository:** the whole store, including hand-off folders with scrubbed transcripts. The secret scrub is pattern-based and best effort.
 - Neither step ever fails the job.
 
