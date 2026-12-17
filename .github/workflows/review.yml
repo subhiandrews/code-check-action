@@ -49,7 +49,7 @@ jobs:
       pr: ${{ steps.check.outputs.pr }}
     steps:
       - id: check
-        uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
+        uses: subhiandrews/code-check-action@471cc11fc745a5994deb6851ec1b9628bfd82e42
         with:
           check-only: "true"
           app-client-id: ${{ inputs.app-client-id }}
@@ -71,7 +71,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: subhiandrews/code-check-action@20264d9186c8c43df0d959a686b5ef06b1e99b61
+      - uses: subhiandrews/code-check-action@471cc11fc745a5994deb6851ec1b9628bfd82e42
         with:
           app-client-id: ${{ inputs.app-client-id }}
           app-private-key: ${{ secrets.app-private-key }}
