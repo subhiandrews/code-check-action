@@ -70,31 +70,33 @@ A review failure is a warning, not a red check, unless you set `fail-on-error: "
 | `app-client-id`, `app-private-key` | | post as your GitHub App; `github-token` is then unused |
 | `trigger-phrase` | `@code-check` | what a comment line must start with to ask for a review |
 | `reviewer-login` | | identity override; empty means the App's bot, or `github-actions[bot]` with the default token |
-| `code-check-ref` | `v1.9.12` | tag or commit of code-check to install |
+| `code-check-ref` | `v1.10.0` | tag or commit of code-check to install |
 | `check-only` | `false` | only decide whether to review; used by the reusable workflow |
 | `security` | `false` | also run the security reviewer |
 | `timeout-seconds` | `1800` | bound on one review run |
 | `fail-on-error` | `false` | |
 | `telemetry` | `false` | see below |
-| `telemetry-repo`, `telemetry-token` | | required when `telemetry` is on |
+| `telemetry-repo`, `telemetry-token` | | optional: also push full hand-off folders to a private repo |
 
 Outputs: `skipped`, `pr`, `ok`.
 
 ## Telemetry (to improve code-check)
 
-Off by default. With `telemetry: "true"` the run sets `CODE_CHECK_SHADOW__HANDOFF=1`, and a final step pushes the hand-off folder to a **private** repo you name:
+Off by default, and one input turns it on: `telemetry: "true"`. The review itself does not change (it is never made blind). The run records what code-check did (code-check's `telemetry` setting, so `code-check-ref` must be a release that has it) and a final step uploads it as the workflow artifact `code-check-telemetry-<run>-<attempt>`, kept for 30 days. There is no storage to set up.
 
-```
-runs/<owner>__<repo>/pr-<n>/<workflow run>-<attempt>/
-  <run_id>.handoff/handoff.json   findings per reviewer, aggregator drops, decision, signals, human comparison
-  <run_id>.handoff/...            raw reviewer and aggregator outputs, scrubbed transcripts
-  action-meta.json                action ref, code-check ref, head SHA, review ok
+- **Public repository** (or unknown visibility): only `code-check shadow export-public`'s output is uploaded, because anyone signed in to GitHub can download a public repository's artifacts and the store holds findings that were never posted: ids, severities, categories, decisions, cost and counts of tool calls and failures. No finding text, diff, transcripts or raw outputs.
+- **Private repository:** the whole store, including hand-off folders with scrubbed transcripts. The secret scrub is pattern-based and best effort.
+- Neither step ever fails the job.
+
+On your machine, with code-check installed and `telemetry = true` in `~/.config/code-check/config.toml`:
+
+```bash
+code-check shadow pull --repo OWNER/NAME --since 30   # download and import new artifacts (fork PRs skipped)
+code-check shadow collect --all                       # what people did with each posted comment
+code-check shadow report --html report.html           # agreement, fixed/disputed/ignored, cost, tool errors
 ```
 
-- The push is skipped, with a warning, if the repo is not private. It never fails the job.
-- The folders hold code, PR text and transcripts. The secret scrub is pattern-based and best effort.
-- Telemetry turns on **blind mode**: reviewers do not see existing PR comments, so their findings can be compared with what humans said. Posted reviews may repeat a human's point.
-- Set up the data repo from [`templates/telemetry-repo`](templates/telemetry-repo): its nightly `collect` workflow runs `code-check shadow collect --all` (what humans did with each comment) and `export-golden`.
+Optional: `telemetry-repo` and `telemetry-token` also push the full hand-off folders to a **private** repository you name, for the nightly `collect` workflow in [`templates/telemetry-repo`](templates/telemetry-repo). The push is skipped, with a warning, if that repository is not private.
 
 Data you send is yours: nothing is sent to the action's author.
 
