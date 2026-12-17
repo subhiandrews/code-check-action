@@ -20,7 +20,13 @@ STUB
 cat >"$tmp/bin/code-check" <<'STUB'
 #!/usr/bin/env bash
 echo "code-check $*" >>"$CALLS"
+if [[ "$1 $2" == "shadow export-public" ]]; then # writes a reduced copy of each run's records
+  [[ "${EXPORT_FAILS:-}" == 1 ]] && { echo partial >"$4/x.jsonl"; exit 1; }
+  for f in "$CODE_CHECK_SHADOW__STORE"/*.jsonl; do echo public >"$4/$(basename "$f")"; done
+  exit 0
+fi
 echo "prompt=${CODE_CHECK_RUN_PR__REVIEW_PROMPT:-default}" >>"$CALLS"
+echo "telemetry=${CODE_CHECK_TELEMETRY:-off} handoff=${CODE_CHECK_SHADOW__HANDOFF:-off}" >>"$CALLS"
 echo "{\"ok\": $REVIEW_OK, \"summary\": \"done\", \"duration_s\": 1}"
 STUB
 chmod +x "$tmp/bin/"*
@@ -115,6 +121,34 @@ reset; export REVIEW_OK=false; review
 check "failed review" "$CALLS" content=confused
 check "failed review" "$tmp/log" exit=0
 export FAIL_ON_ERROR=true; review; check "fail-on-error" "$tmp/log" exit=1
+check "telemetry off by default" "$CALLS" "telemetry=off handoff=off"
+reset; export REVIEW_OK=true FAIL_ON_ERROR=false TELEMETRY=true; review
+check "telemetry records, never blind" "$CALLS" "telemetry=1 handoff=off"
+export TELEMETRY=false
+
+stage() { "$root/scripts/stage-telemetry.sh" >"$tmp/log" 2>&1 || { failed=$((failed + 1)); echo "FAIL stage exited non-zero"; cat "$tmp/log"; }; }
+export SHADOW_DIR="$tmp/shadow"
+reset; rm -rf "$SHADOW_DIR"; stage
+check "no store" "$GITHUB_OUTPUT" has_data=false
+mkdir -p "$SHADOW_DIR/abcdef012345.handoff/transcript"
+for f in abcdef012345.jsonl abcdef012345.diff abcdef012345.raw.json abcdef012345.handoff/transcript/s.jsonl; do echo x >"$SHADOW_DIR/$f"; done
+for vis in false ""; do
+  reset; export PRIVATE="$vis"; stage; ls -R "$tmp/telemetry-artifact" >"$tmp/staged"
+  check "public or unknown repo ($vis)" "$GITHUB_OUTPUT" scope=public
+  check "public uses the export" "$CALLS" "code-check shadow export-public --out $tmp/telemetry-artifact"
+  check "public keeps reduced records" "$tmp/staged" abcdef012345.jsonl
+  check "public drops the diff" "$tmp/staged" '!.diff'
+  check "public drops raw outputs" "$tmp/staged" '!raw.json'
+  check "public drops transcripts" "$tmp/staged" '!handoff'
+  grep -q public "$tmp/telemetry-artifact/abcdef012345.jsonl" || { failed=$((failed + 1)); echo "FAIL public copied the raw records"; }
+done
+reset; export PRIVATE=false EXPORT_FAILS=1; stage; ls -A "$tmp/telemetry-artifact" >"$tmp/staged"
+check "failed export uploads nothing" "$GITHUB_OUTPUT" has_data=false
+check "failed export leaves no partial file" "$tmp/staged" '!jsonl'
+export EXPORT_FAILS=""
+reset; export PRIVATE=true; stage; ls -R "$tmp/telemetry-artifact" >"$tmp/staged"
+check "private repo" "$GITHUB_OUTPUT" scope=full
+check "private keeps transcripts" "$tmp/staged" s.jsonl
 
 echo "$count checks, $failed failed"
 [[ $failed -eq 0 ]]

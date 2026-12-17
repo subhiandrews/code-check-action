@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if [[ "$TELEMETRY" == "true" ]]; then
-  export CODE_CHECK_SHADOW__HANDOFF=1
+  export CODE_CHECK_TELEMETRY=1 # record only: a review with telemetry on is the same review
 fi
 
 # code-check fetches with plain git, which needs credentials in a private repository.
